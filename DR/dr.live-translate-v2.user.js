@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         DR Live Translate v2
 // @namespace    http://mathemaniac.org/
-// @version      2.0.0
+// @version      2.0.1
 // @description  Translates subtitles on DR.dk using a LLM.
 // @match        https://www.dr.dk/*
 // @copyright    2026, Sebastian Paaske Tørholm
@@ -190,8 +190,17 @@ function isSubtitlePlaylistUrl(value) {
     }
 }
 
+function isDedicatedVideoPage() {
+    // Preview cards on front pages use the same player assets and subtitle
+    // playlists as the real player.  The current document URL, rather than
+    // the playlist URL, is therefore the dependable way to distinguish them.
+    // Do not change @match to this path: DR navigates client-side, and the
+    // observer must already be installed when a preview page becomes a player.
+    return /^\/drtv\/se\/[^/]+\/?$/.test(location.pathname);
+}
+
 function observePlaylistUrl(url, source) {
-    if (!isSubtitlePlaylistUrl(url)) return;
+    if (!isDedicatedVideoPage() || !isSubtitlePlaylistUrl(url)) return;
     logLLM('subtitle playlist detected', { source, url });
     detectPlaylist(new URL(url, location.href).href);
 }
@@ -218,6 +227,10 @@ window.addEventListener('message', (event) => {
 });
 
 async function detectPlaylist(url) {
+    // Keep this guard here as well as in observePlaylistUrl: fetch/XHR and
+    // resource-timing notifications both eventually arrive here, and a DR
+    // single-page-app route change can occur between notification and handling.
+    if (!isDedicatedVideoPage()) return;
     if (url === activePlaylist || translationRunning) return;
     activePlaylist = url;
     pauseVideo();
